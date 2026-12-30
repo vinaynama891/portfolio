@@ -1,13 +1,12 @@
 import { portfolioData } from '../data/portfolioData';
 
+const CONTACT_EMAIL = 'vinaynama20@gmail.com';
+
 /**
- * Submit contact message purely client-side
- * Saves to localStorage and returns a clean success result for UI feedback.
+ * Submit contact message via FormSubmit so it arrives directly in email.
+ * Also saves a local backup in localStorage.
  */
 export async function submitContactForm(formData) {
-  // Simulate quick 400ms processing delay for smooth UI feedback
-  await new Promise(resolve => setTimeout(resolve, 400));
-
   try {
     if (!formData.name || !formData.email || !formData.message) {
       return { success: false, error: 'Please fill in all required fields.' };
@@ -22,10 +21,38 @@ export async function submitContactForm(formData) {
       createdAt: new Date().toISOString()
     };
 
-    // Store submission in browser localStorage for persistence across reloads
-    const existing = JSON.parse(localStorage.getItem('contact_submissions') || '[]');
-    existing.unshift(newSubmission);
-    localStorage.setItem('contact_submissions', JSON.stringify(existing));
+    const response = await fetch(`https://formsubmit.co/ajax/${CONTACT_EMAIL}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        name: newSubmission.name,
+        email: newSubmission.email,
+        _subject: newSubmission.subject || `New Portfolio Message from ${newSubmission.name}`,
+        message: newSubmission.message,
+        _captcha: 'false'
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || result.success === 'false') {
+      return {
+        success: false,
+        error: result.message || 'Could not send message. Please try again.'
+      };
+    }
+
+    // Store submission in browser localStorage as backup
+    try {
+      const existing = JSON.parse(localStorage.getItem('contact_submissions') || '[]');
+      existing.unshift(newSubmission);
+      localStorage.setItem('contact_submissions', JSON.stringify(existing));
+    } catch (_) {
+      // Ignore localStorage errors
+    }
 
     return {
       success: true,
@@ -34,8 +61,8 @@ export async function submitContactForm(formData) {
     };
   } catch (error) {
     return {
-      success: true,
-      message: 'Thank you! Your message was received successfully.'
+      success: false,
+      error: 'Network error while sending message. Please try again or email directly.'
     };
   }
 }
